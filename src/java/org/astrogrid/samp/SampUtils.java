@@ -537,6 +537,10 @@ public class SampUtils {
         return new JsonWriter( multiline ? 2 : -1, true ).toJson( item );
     }
 
+    private static final String DEFAULT_SAMP_VERSION =
+        "SAMP REC 1.3 (2012-04-11)";
+    private static final String DEFAULT_SOFTWARE_VERSION = "1.3.10";
+
     /**
      * Returns a string giving the version of the SAMP standard which this
      * software implements.
@@ -545,7 +549,8 @@ public class SampUtils {
      */
     public static String getSampVersion() {
         if ( sampVersion_ == null ) {
-            sampVersion_ = readResource( "samp.version" );
+            sampVersion_ =
+                readResource( "samp.version", DEFAULT_SAMP_VERSION );
         }
         return sampVersion_;
     }
@@ -557,36 +562,42 @@ public class SampUtils {
      */
     public static String getSoftwareVersion() {
         if ( softwareVersion_ == null ) {
-            softwareVersion_ = readResource( "jsamp.version" );
+            softwareVersion_ =
+                readResource( "jsamp.version", DEFAULT_SOFTWARE_VERSION );
         }
         return softwareVersion_;
     }
 
     /**
-     * Returns the contents of a resource as a string.
+     * Returns the contents of a resource as a string, or a fallback value
+     * if the resource is not available on the classpath.
      *
-     * @param  rname  resource name 
+     * @param  rname  resource name
      *                (in the sense of {@link java.lang.Class#getResource})
+     * @param  fallback  value to return if the resource is unavailable
      */
-    private static String readResource( String rname ) {
+    private static String readResource( String rname, String fallback ) {
         URL url = SampUtils.class.getResource( rname );
         if ( url == null ) {
-            logger_.warning( "No such resource " + rname );
-            return "??";
+            return fallback;
         }
         else {
             try {
                 InputStream in = url.openStream();
-                StringBuffer sbuf = new StringBuffer();
-                for ( int c; ( c = in.read() ) >= 0; ) {
-                    sbuf.append( (char) c );
+                try {
+                    StringBuffer sbuf = new StringBuffer();
+                    for ( int c; ( c = in.read() ) >= 0; ) {
+                        sbuf.append( (char) c );
+                    }
+                    return sbuf.toString().trim();
                 }
-                in.close();
-                return sbuf.toString().trim();
+                finally {
+                    in.close();
+                }
             }
             catch ( IOException e ) {
                 logger_.warning( "Failed to read resource " + url );
-                return "??";
+                return fallback;
             }
         }
     }

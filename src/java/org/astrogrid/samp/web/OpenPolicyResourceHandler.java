@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.astrogrid.samp.httpd.HttpServer;
@@ -104,6 +105,31 @@ public class OpenPolicyResourceHandler implements HttpServer.Handler {
         return new OpenPolicyResourceHandler( path, resource, oAuth );
     }
 
+    private static final String FLASH_POLICY_XML =
+        "<?xml version=\"1.0\" ?>\n"
+      + "<!DOCTYPE cross-domain-policy\n"
+      + "          SYSTEM \"http://www.adobe.com/xml/dtds/cross-domain-policy.dtd\">\n"
+      + "<cross-domain-policy>\n"
+      + "  <site-control permitted-cross-domain-policies=\"all\"/>\n"
+      + "  <allow-access-from domain=\"*\"/>\n"
+      + "  <allow-http-request-headers-from domain=\"*\" headers=\"*\"/>\n"
+      + "</cross-domain-policy>\n";
+
+    private static final String SILVERLIGHT_POLICY_XML =
+        "<?xml version=\"1.0\"?>\n"
+      + "<access-policy>\n"
+      + "  <cross-domain-access>\n"
+      + "    <policy>\n"
+      + "      <allow-from>\n"
+      + "        <domain uri=\"*\"/>\n"
+      + "      </allow-from>\n"
+      + "      <grant-to>\n"
+      + "        <resource path=\"/\" include-subpaths=\"true\"/>\n"
+      + "      </grant-to>\n"
+      + "    </policy>\n"
+      + "  </cross-domain-access>\n"
+      + "</access-policy>\n";
+
     /**
      * Returns a handler which can serve the /crossdomain.xml file
      * used by Adobe Flash.  The policy file permits access from anywhere.
@@ -116,10 +142,17 @@ public class OpenPolicyResourceHandler implements HttpServer.Handler {
     public static HttpServer.Handler
                   createFlashPolicyHandler( OriginAuthorizer oAuth )
             throws IOException {
-        return createPolicyHandler( "/crossdomain.xml",
-                                    OpenPolicyResourceHandler.class
-                                   .getResource( "crossdomain.xml" ),
-                                    "text/x-cross-domain-policy", oAuth );
+        URL url = OpenPolicyResourceHandler.class
+                 .getResource( "crossdomain.xml" );
+        String contentType = "text/x-cross-domain-policy";
+        ServerResource resource =
+            url != null
+                ? createCachedResource( url, contentType )
+                : createBytesResource(
+                      FLASH_POLICY_XML.getBytes( StandardCharsets.UTF_8 ),
+                      contentType );
+        return new OpenPolicyResourceHandler( "/crossdomain.xml",
+                                              resource, oAuth );
     }
 
     /**
@@ -135,11 +168,18 @@ public class OpenPolicyResourceHandler implements HttpServer.Handler {
     public static HttpServer.Handler
                   createSilverlightPolicyHandler( OriginAuthorizer oAuth )
             throws IOException {
-        return createPolicyHandler( "/clientaccesspolicy.xml",
-                                    OpenPolicyResourceHandler.class
-                                   .getResource( "clientaccesspolicy.xml" ),
-                                    "text/xml", oAuth );
-    }         
+        URL url = OpenPolicyResourceHandler.class
+                 .getResource( "clientaccesspolicy.xml" );
+        String contentType = "text/xml";
+        ServerResource resource =
+            url != null
+                ? createCachedResource( url, contentType )
+                : createBytesResource(
+                      SILVERLIGHT_POLICY_XML.getBytes( StandardCharsets.UTF_8 ),
+                      contentType );
+        return new OpenPolicyResourceHandler( "/clientaccesspolicy.xml",
+                                              resource, oAuth );
+    }
 
     /**
      * Returns a ServerResource which caches the contents of a given
@@ -155,12 +195,21 @@ public class OpenPolicyResourceHandler implements HttpServer.Handler {
                 throws IOException {
         ByteArrayOutputStream bout = new ByteArrayOutputStream();
         InputStream uin = dataUrl.openStream();
-        byte[] buf = new byte[ 1024 ];
-        for ( int count; ( count = uin.read( buf ) ) >= 0; ) {
-            bout.write( buf, 0, count );
+        try {
+            byte[] buf = new byte[ 1024 ];
+            for ( int count; ( count = uin.read( buf ) ) >= 0; ) {
+                bout.write( buf, 0, count );
+            }
+        }
+        finally {
+            uin.close();
         }
         bout.close();
-        final byte[] data = bout.toByteArray();
+        return createBytesResource( bout.toByteArray(), contentType );
+    }
+
+    private static ServerResource
+            createBytesResource( final byte[] data, final String contentType ) {
         return new ServerResource() {
             public long getContentLength() {
                 return data.length;
