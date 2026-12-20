@@ -3,8 +3,6 @@ package org.astrogrid.samp;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.logging.Logger;
 
@@ -75,7 +73,8 @@ public abstract class Platform {
      * @throws   IOException  if permissions cannot be changed
      */
     public void setPrivateRead( File file ) throws IOException {
-        if ( setPrivateReadReflect( file ) ) {
+        if ( file.setReadable( false, false )
+          && file.setReadable( true, true ) ) {
             return;
         }
         else {
@@ -114,57 +113,6 @@ public abstract class Platform {
      */
     protected abstract String[] getPrivateReadArgs( File file )
             throws IOException;
-
-    /**
-     * Attempt to use the <code>File.setReadable()</code> method to set
-     * permissions on a file so that it cannot be read by anyone other
-     * than its owner.
-     *
-     * @param  file  file to alter
-     * @return   true  if the attempt succeeded, false if it failed because
-     *           we are running the wrong version of java
-     * @throws  IOException if there was some I/O failure
-     */
-    private static boolean setPrivateReadReflect( File file )
-            throws IOException {
-        try {
-            Method setReadableMethod =
-                File.class.getMethod( "setReadable",
-                                      new Class[] { boolean.class,
-                                                    boolean.class, } );
-            boolean success =
-                ( setReadableMethod.invoke( file,
-                                          new Object[] { Boolean.FALSE,
-                                                         Boolean.FALSE } )
-                      .equals( Boolean.TRUE ) ) &&
-                ( setReadableMethod.invoke( file,
-                                            new Object[] { Boolean.TRUE,
-                                                           Boolean.TRUE } )
-                      .equals( Boolean.TRUE ) );
-            return success;
-        }
-        catch ( InvocationTargetException e1 ) {
-            Throwable e2 = e1.getCause();
-            if ( e2 instanceof IOException ) {
-                throw (IOException) e2;
-            }
-            else if ( e2 instanceof RuntimeException ) {
-                throw (RuntimeException) e2;
-            }
-            else {
-                throw (IOException) new IOException( e2.getMessage() )
-                                   .initCause( e2 );
-            }
-        }
-        catch ( NoSuchMethodException e ) {
-            // method only available at java 1.6+
-            return false;
-        }
-        catch ( IllegalAccessException e ) {
-            // not likely.
-            return false;
-        }
-    }
 
     /**
      * Attempts a {@java.lang.Runtime#exec(java.lang.String[])} with a given
