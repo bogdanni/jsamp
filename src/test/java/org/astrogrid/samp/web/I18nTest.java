@@ -27,6 +27,11 @@ public class I18nTest extends TestCase {
     public void testTools() throws Exception {
         assertEquals( toMap( getContent( Locale.ENGLISH ) ),
                       toMap( getContent( Locale.UK ) ) );
+        for ( int il = 0; il < locales_.length; il++ ) {
+            Locale locale = locales_[ il ];
+            assertEquals( toMap( getContent( locale ) ),
+                          toMap( AuthResourceBundle.getAuthContent( locale ) ) );
+        }
     }
 
     public void testAuthResourceBundle() throws Exception {

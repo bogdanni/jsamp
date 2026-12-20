@@ -1,13 +1,13 @@
 package org.astrogrid.samp.web;
 
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Hashtable;
+import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 import java.util.logging.Logger;
@@ -21,6 +21,20 @@ import java.util.logging.Logger;
  */
 public class AuthResourceBundle extends ResourceBundle {
 
+    private static final String[] CONTENT_KEYS = new String[] {
+        "windowTitle",
+        "appIntroductionLines",
+        "nameWord",
+        "originWord",
+        "undeclaredWord",
+        "privilegeWarningLines",
+        "adviceLines",
+        "questionLine",
+        "yesWord",
+        "noWord",
+    };
+
+    final Content content_;
     private final Hashtable map_;
     private static final Logger logger_ =
         Logger.getLogger( AuthResourceBundle.class.getName() );
@@ -38,29 +52,25 @@ public class AuthResourceBundle extends ResourceBundle {
      * @param  content  contains information required for bundle
      */
     protected AuthResourceBundle( Content content ) {
+        content_ = content;
         map_ = new Hashtable();
-        Method[] methods = getContentMethods();
-        Object[] noArgs = new Object[ 0 ];
-        for ( int im = 0; im < methods.length; im++ ) {
-            Method method = methods[ im ];
-            String mname = method.getName();
-            try {
-                map_.put( method.getName(), method.invoke( content, noArgs ) );
-            }
-            catch ( IllegalAccessException e ) {
-                throw (RuntimeException)
-                      new RuntimeException( "Failed to call method "
-                                          + method.getName() )
-                    .initCause( e );
-            }
-            catch ( InvocationTargetException e ) {
-                throw (RuntimeException)
-                      new RuntimeException( "Failed to call method "
-                                          + method.getName() )
-                    .initCause( e );
-            }
-        }
+        putEntry( "windowTitle", content.windowTitle() );
+        putEntry( "appIntroductionLines", content.appIntroductionLines() );
+        putEntry( "nameWord", content.nameWord() );
+        putEntry( "originWord", content.originWord() );
+        putEntry( "undeclaredWord", content.undeclaredWord() );
+        putEntry( "privilegeWarningLines", content.privilegeWarningLines() );
+        putEntry( "adviceLines", content.adviceLines() );
+        putEntry( "questionLine", content.questionLine() );
+        putEntry( "yesWord", content.yesWord() );
+        putEntry( "noWord", content.noWord() );
         checkHasAllKeys( this );
+    }
+
+    private void putEntry( String key, String value ) {
+        if ( value != null ) {
+            map_.put( key, value );
+        }
     }
 
     protected final Object handleGetObject( String key ) {
@@ -69,6 +79,39 @@ public class AuthResourceBundle extends ResourceBundle {
 
     public final Enumeration getKeys() {
         return map_.keys();
+    }
+
+    /**
+     * Returns built-in localized authorization content for the default locale
+     * without reflective ResourceBundle lookup.
+     *
+     * @return  localized content, falling back to English
+     */
+    public static Content getAuthContent() {
+        return getAuthContent( Locale.getDefault() );
+    }
+
+    /**
+     * Returns built-in localized authorization content for a given locale
+     * without reflective ResourceBundle lookup.
+     *
+     * @param  locale  target locale, or null for English
+     * @return  localized content, falling back to English
+     */
+    public static Content getAuthContent( Locale locale ) {
+        String lang = locale == null ? "" : locale.getLanguage();
+        if ( "de".equals( lang ) ) {
+            return new AuthResourceBundle_de().content_;
+        }
+        else if ( "fr".equals( lang ) ) {
+            return new AuthResourceBundle_fr().content_;
+        }
+        else if ( "it".equals( lang ) ) {
+            return new AuthResourceBundle_it().content_;
+        }
+        else {
+            return getDefaultContent();
+        }
     }
 
     /**
@@ -82,6 +125,9 @@ public class AuthResourceBundle extends ResourceBundle {
      *          all its attributes
      */
     public static Content getAuthContent( final ResourceBundle bundle ) {
+        if ( bundle instanceof AuthResourceBundle ) {
+            return ((AuthResourceBundle) bundle).content_;
+        }
         try {
             checkHasAllKeys( bundle );
         }
@@ -90,25 +136,38 @@ public class AuthResourceBundle extends ResourceBundle {
                            + "bundle; using English" );
             return getDefaultContent();
         }
-        InvocationHandler ihandler = new InvocationHandler() {
-            public Object invoke( Object proxy, Method method,
-                                  Object[] args ) throws Throwable {
-                String key = method.getName();
-                Class rclazz = method.getReturnType();
-                if ( String.class.equals( rclazz ) ) {
-                    return bundle.getString( key );
-                }
-                else {
-                    throw new RuntimeException( "Unsuitable return type "
-                                              + rclazz.getName()
-                                              + " (shouldn't happen)" );
-                }
+        return new Content() {
+            public String windowTitle() {
+                return bundle.getString( "windowTitle" );
+            }
+            public String appIntroductionLines() {
+                return bundle.getString( "appIntroductionLines" );
+            }
+            public String nameWord() {
+                return bundle.getString( "nameWord" );
+            }
+            public String originWord() {
+                return bundle.getString( "originWord" );
+            }
+            public String undeclaredWord() {
+                return bundle.getString( "undeclaredWord" );
+            }
+            public String privilegeWarningLines() {
+                return bundle.getString( "privilegeWarningLines" );
+            }
+            public String adviceLines() {
+                return bundle.getString( "adviceLines" );
+            }
+            public String questionLine() {
+                return bundle.getString( "questionLine" );
+            }
+            public String yesWord() {
+                return bundle.getString( "yesWord" );
+            }
+            public String noWord() {
+                return bundle.getString( "noWord" );
             }
         };
-        return (Content)
-               Proxy
-              .newProxyInstance( AuthResourceBundle.class.getClassLoader(),
-                                 new Class[] { Content.class }, ihandler );
     }
 
     /**
@@ -132,11 +191,7 @@ public class AuthResourceBundle extends ResourceBundle {
         for ( Enumeration en = bundle.getKeys(); en.hasMoreElements(); ) {
             bkeys.add( en.nextElement() );
         }
-        Collection mnames = new HashSet();
-        Method[] methods = getContentMethods();
-        for ( int im = 0; im < methods.length; im++ ) {
-            mnames.add( methods[ im ].getName() );
-        }
+        Collection mnames = new HashSet( Arrays.asList( CONTENT_KEYS ) );
         mnames.removeAll( bkeys );
         if ( ! mnames.isEmpty() ) {
             throw new MissingResourceException(
