@@ -3,6 +3,12 @@ package org.astrogrid.samp.xmlrpc;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.logging.Logger;
+import org.astrogrid.samp.xmlrpc.internal.InternalClientFactory;
+import org.astrogrid.samp.xmlrpc.internal.InternalServerFactory;
+import org.astrogrid.samp.xmlrpc.internal.RpcLoggingInternalClientFactory;
+import org.astrogrid.samp.xmlrpc.internal.RpcLoggingInternalServerFactory;
+import org.astrogrid.samp.xmlrpc.internal.XmlLoggingInternalClientFactory;
+import org.astrogrid.samp.xmlrpc.internal.XmlLoggingInternalServerFactory;
 
 /**
  * Encapsulates the provision of XML-RPC client and server capabilities.
@@ -28,22 +34,18 @@ public abstract class XmlRpcKit {
 
     /** Array of available known implementations of this class. */
     public static XmlRpcKit[] KNOWN_IMPLS = {
-        INTERNAL = createReflectionKit(
+        INTERNAL = new AvailableKit(
             "internal",
-            "org.astrogrid.samp.xmlrpc.internal.InternalClientFactory",
-            "org.astrogrid.samp.xmlrpc.internal.InternalServerFactory" ),
-        XML_LOGGING = createReflectionKit(
+            new InternalClientFactory(),
+            new InternalServerFactory() ),
+        XML_LOGGING = new AvailableKit(
             "xml-log",
-            "org.astrogrid.samp.xmlrpc.internal"
-                       + ".XmlLoggingInternalClientFactory",
-            "org.astrogrid.samp.xmlrpc.internal"
-                       + ".XmlLoggingInternalServerFactory" ),
-        RPC_LOGGING = createReflectionKit(
+            new XmlLoggingInternalClientFactory(),
+            new XmlLoggingInternalServerFactory() ),
+        RPC_LOGGING = new AvailableKit(
             "rpc-log",
-            "org.astrogrid.samp.xmlrpc.internal"
-                       + ".RpcLoggingInternalClientFactory",
-            "org.astrogrid.samp.xmlrpc.internal"
-                       + ".RpcLoggingInternalServerFactory" ),
+            new RpcLoggingInternalClientFactory(),
+            new RpcLoggingInternalServerFactory() ),
         APACHE = createApacheKit( "apache" ),
     };
 
