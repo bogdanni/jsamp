@@ -29,12 +29,10 @@ public class WebHubProfile implements HubProfile, ConfigHubProfile {
     private final ServerFactory serverFactory_;
     private final ClientAuthorizer auth_;
     private final KeyGenerator keyGen_;
-    private final ConfigEnabler configEnabler_;
-    private final ConfigEnabler configDisabler_;
     private MessageRestriction mrestrict_;
     private boolean controlUrls_;
     private InternalServer xServer_;
-    private JToggleButton.ToggleButtonModel[] configModels_;
+    private ConfigSupport configSupport_;
     private static final Logger logger_ =
         Logger.getLogger( WebHubProfile.class.getName() );
 
@@ -56,12 +54,6 @@ public class WebHubProfile implements HubProfile, ConfigHubProfile {
         mrestrict_ = mrestrict;
         keyGen_ = keyGen;
         controlUrls_ = controlUrls;
-
-        /* These Runnables are set up here rather than being defined as
-         * anonymous classes where they are used to work round an obscure
-         * JNLP bug related to classloading and JVM shutdown. */
-        configEnabler_ = new ConfigEnabler( true );
-        configDisabler_ = new ConfigEnabler( false );
     }
 
     /**
@@ -100,8 +92,8 @@ public class WebHubProfile implements HubProfile, ConfigHubProfile {
         xServer_.addHandler( wxHandler );
         hServer.addHandler( wxHandler.getUrlTranslationHandler() );
         hServer.start();
-        if ( configModels_ != null ) {
-            SwingUtilities.invokeLater( configDisabler_ );
+        if ( configSupport_ != null ) {
+            configSupport_.setEnabled( false );
         }
     }
 
@@ -116,73 +108,16 @@ public class WebHubProfile implements HubProfile, ConfigHubProfile {
         }
         xServer_.getHttpServer().stop();
         xServer_ = null;
-        if ( configModels_ != null ) {
-            SwingUtilities.invokeLater( configEnabler_ );
+        if ( configSupport_ != null ) {
+            configSupport_.setEnabled( true );
         }
     }
 
     public synchronized JToggleButton.ToggleButtonModel[] getConfigModels() {
-        if ( configModels_ == null ) {
-            configModels_ = createConfigModels();
+        if ( configSupport_ == null ) {
+            configSupport_ = new ConfigSupport();
         }
-        return configModels_;
-    }
-
-    /**
-     * Creates and returns some toggle models for configuration.
-     * They are only enabled when the profile is not running.
-     */
-    private JToggleButton.ToggleButtonModel[] createConfigModels() {
-        ConfigModel[] models = new ConfigModel[] {
-            new ConfigModel( "CORS cross-domain access" ) {
-                void setOn( boolean on ) {
-                    serverFactory_
-                        .setOriginAuthorizer( on ? OriginAuthorizers.TRUE
-                                                 : OriginAuthorizers.FALSE );
-                }
-                boolean isOn() {
-                    return serverFactory_.getOriginAuthorizer().authorize( "" );
-                }
-            },
-            new ConfigModel( "Flash cross-domain access" ) {
-                void setOn( boolean on ) {
-                    serverFactory_.setAllowFlash( on );
-                }
-                boolean isOn() {
-                    return serverFactory_.isAllowFlash();
-                }
-            },
-            new ConfigModel( "Silverlight cross-domain access" ) {
-                void setOn( boolean on ) {
-                    serverFactory_.setAllowSilverlight( on );
-                }
-                boolean isOn() {
-                    return serverFactory_.isAllowSilverlight();
-                }
-            },
-            new ConfigModel( "URL Controls" ) {
-                void setOn( boolean on ) {
-                    controlUrls_ = on;
-                }
-                boolean isOn() {
-                    return controlUrls_;
-                }
-            },
-            new ConfigModel( "MType Restrictions" ) {
-                void setOn( boolean on ) {
-                    mrestrict_ = on ? ListMessageRestriction.DEFAULT
-                                    : null;
-                }
-                boolean isOn() {
-                    return mrestrict_ != null;
-                }
-            },
-        };
-        boolean enabled = ! isRunning();
-        for ( int i = 0; i < models.length; i++ ) {
-            models[ i ].setEnabled( enabled );
-        }
-        return models;
+        return configSupport_.models_;
     }
 
     /**
@@ -196,27 +131,92 @@ public class WebHubProfile implements HubProfile, ConfigHubProfile {
     }
 
     /**
-     * Runnable to be called on the Event Dispatch Thread which sets the
-     * enabledness of the user controls for configuration of this profile.
+     * Lazily instantiated Swing configuration support so headless callers
+     * that never invoke {@link #getConfigModels} do not load Swing classes
+     * or pull Swing into AOT native images.
      */
-    private class ConfigEnabler implements Runnable {
-        private final boolean isEnabled_;
+    private class ConfigSupport {
+        final JToggleButton.ToggleButtonModel[] models_;
+        private final Runnable enabler_;
+        private final Runnable disabler_;
 
-        /**
-         * Constructor.
-         *
-         * @param   isEnabled  status assigned to config controls by calling
-         *                     this object's run() method
-         */
-        ConfigEnabler( boolean isEnabled ) {
-            isEnabled_ = isEnabled;
+        ConfigSupport() {
+            models_ = createModels();
+            /* These Runnables are set up here rather than being defined as
+             * anonymous classes where they are used to work round an obscure
+             * JNLP bug related to classloading and JVM shutdown. */
+            enabler_ = new ConfigEnabler( true );
+            disabler_ = new ConfigEnabler( false );
         }
 
-        public void run() {
-            JToggleButton.ToggleButtonModel[] configModels = configModels_;
-            if ( configModels != null ) {
-                for ( int i = 0; i < configModels.length; i++ ) {
-                    configModels[ i ].setEnabled( isEnabled_ );
+        void setEnabled( boolean enabled ) {
+            SwingUtilities.invokeLater( enabled ? enabler_ : disabler_ );
+        }
+
+        private JToggleButton.ToggleButtonModel[] createModels() {
+            ConfigModel[] models = new ConfigModel[] {
+                new ConfigModel( "CORS cross-domain access" ) {
+                    void setOn( boolean on ) {
+                        serverFactory_
+                            .setOriginAuthorizer( on ? OriginAuthorizers.TRUE
+                                                     : OriginAuthorizers.FALSE );
+                    }
+                    boolean isOn() {
+                        return serverFactory_.getOriginAuthorizer()
+                                             .authorize( "" );
+                    }
+                },
+                new ConfigModel( "Flash cross-domain access" ) {
+                    void setOn( boolean on ) {
+                        serverFactory_.setAllowFlash( on );
+                    }
+                    boolean isOn() {
+                        return serverFactory_.isAllowFlash();
+                    }
+                },
+                new ConfigModel( "Silverlight cross-domain access" ) {
+                    void setOn( boolean on ) {
+                        serverFactory_.setAllowSilverlight( on );
+                    }
+                    boolean isOn() {
+                        return serverFactory_.isAllowSilverlight();
+                    }
+                },
+                new ConfigModel( "URL Controls" ) {
+                    void setOn( boolean on ) {
+                        controlUrls_ = on;
+                    }
+                    boolean isOn() {
+                        return controlUrls_;
+                    }
+                },
+                new ConfigModel( "MType Restrictions" ) {
+                    void setOn( boolean on ) {
+                        mrestrict_ = on ? ListMessageRestriction.DEFAULT
+                                        : null;
+                    }
+                    boolean isOn() {
+                        return mrestrict_ != null;
+                    }
+                },
+            };
+            boolean enabled = ! isRunning();
+            for ( int i = 0; i < models.length; i++ ) {
+                models[ i ].setEnabled( enabled );
+            }
+            return models;
+        }
+
+        private class ConfigEnabler implements Runnable {
+            private final boolean isEnabled_;
+
+            ConfigEnabler( boolean isEnabled ) {
+                isEnabled_ = isEnabled;
+            }
+
+            public void run() {
+                for ( int i = 0; i < models_.length; i++ ) {
+                    models_[ i ].setEnabled( isEnabled_ );
                 }
             }
         }

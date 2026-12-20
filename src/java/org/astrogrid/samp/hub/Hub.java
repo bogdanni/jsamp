@@ -488,6 +488,29 @@ public class Hub {
         };
         runners[ 0 ] = hub;
 
+        return startHub( hub, hubService, profiles );
+    }
+
+    /**
+     * Starts a SAMP hub using a supplied HubService and explicit profiles
+     * without instantiating GUI hub modes or reflective default profiles.
+     *
+     * @param   hubService  hub service implementation (e.g. BasicHubService)
+     * @param   profiles    non-null SAMP profiles to start
+     * @return  running hub
+     */
+    public static Hub runHub( HubService hubService, HubProfile[] profiles )
+            throws IOException {
+        if ( hubService == null || profiles == null ) {
+            throw new NullPointerException();
+        }
+        return startHub( new Hub( hubService ), hubService, profiles );
+    }
+
+    private static Hub startHub( final Hub hub, HubService hubService,
+                                 HubProfile[] profiles )
+            throws IOException {
+
         // Start the initial profiles.
         int nStarted = 0;
         IOException error1 = null;
