@@ -1,8 +1,6 @@
 package org.astrogrid.samp.xmlrpc;
 
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Arrays;
@@ -24,7 +22,10 @@ import org.astrogrid.samp.hub.KeyGenerator;
  * @author   Mark Taylor
  * @since    15 Jul 2008
  */
-class HubXmlRpcHandler extends ActorHandler {
+class HubXmlRpcHandler implements SampXmlRpcHandler {
+
+    private static final String PREFIX = "samp.hub.";
+    private final HubActor actor_;
 
     /**
      * Constructor.
@@ -36,13 +37,132 @@ class HubXmlRpcHandler extends ActorHandler {
     public HubXmlRpcHandler( SampXmlRpcClientFactory xClientFactory,
                              ClientProfile profile, String secret,
                              KeyGenerator keyGen ) {
-        super( "samp.hub.", HubActor.class,
-               new HubActorImpl( xClientFactory, profile, secret, keyGen ) );
+        actor_ = new HubActorImpl( xClientFactory, profile, secret, keyGen );
     }
 
-    protected Object invokeMethod( Method method, Object obj, Object[] args )
-            throws IllegalAccessException, InvocationTargetException {
-        return method.invoke( obj, args );
+    public boolean canHandleCall( String fqName ) {
+        return fqName.startsWith( PREFIX );
+    }
+
+    public Object handleCall( String fqName, List params, Object reqInfo )
+            throws Exception {
+        if ( ! canHandleCall( fqName ) ) {
+            throw new IllegalArgumentException( "No I can't" );
+        }
+        ActorHandler.checkSampParams( params );
+        String name = fqName.substring( PREFIX.length() );
+        Object result = null;
+        switch ( name ) {
+            case "ping":
+                if ( params.isEmpty() ) {
+                    actor_.ping();
+                }
+                else if ( params.size() == 1 ) {
+                    actor_.ping( ActorHandler.checkString( fqName, params, 0 ) );
+                }
+                else {
+                    throw ActorHandler.badArgs( fqName, params );
+                }
+                break;
+            case "register":
+                ActorHandler.checkArgCount( fqName, params, 1 );
+                result = actor_.register(
+                    ActorHandler.checkString( fqName, params, 0 ) );
+                break;
+            case "unregister":
+                ActorHandler.checkArgCount( fqName, params, 1 );
+                actor_.unregister(
+                    ActorHandler.checkString( fqName, params, 0 ) );
+                break;
+            case "setXmlrpcCallback":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                actor_.setXmlrpcCallback(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "declareMetadata":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                actor_.declareMetadata(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkMap( fqName, params, 1 ) );
+                break;
+            case "getMetadata":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = actor_.getMetadata(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "declareSubscriptions":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                actor_.declareSubscriptions(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkMap( fqName, params, 1 ) );
+                break;
+            case "getSubscriptions":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = actor_.getSubscriptions(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "getRegisteredClients":
+                ActorHandler.checkArgCount( fqName, params, 1 );
+                result = actor_.getRegisteredClients(
+                    ActorHandler.checkString( fqName, params, 0 ) );
+                break;
+            case "getSubscribedClients":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = actor_.getSubscribedClients(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "notify":
+                ActorHandler.checkArgCount( fqName, params, 3 );
+                actor_.notify(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ) );
+                break;
+            case "notifyAll":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = actor_.notifyAll(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkMap( fqName, params, 1 ) );
+                break;
+            case "call":
+                ActorHandler.checkArgCount( fqName, params, 4 );
+                result = actor_.call(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkString( fqName, params, 2 ),
+                    ActorHandler.checkMap( fqName, params, 3 ) );
+                break;
+            case "callAll":
+                ActorHandler.checkArgCount( fqName, params, 3 );
+                result = actor_.callAll(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ) );
+                break;
+            case "callAndWait":
+                ActorHandler.checkArgCount( fqName, params, 4 );
+                result = actor_.callAndWait(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ),
+                    ActorHandler.checkString( fqName, params, 3 ) );
+                break;
+            case "reply":
+                ActorHandler.checkArgCount( fqName, params, 3 );
+                actor_.reply(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ) );
+                break;
+            default:
+                throw new UnsupportedOperationException( "Unknown method "
+                                                       + fqName );
+        }
+        return result == null ? "" : result;
     }
 
     /**

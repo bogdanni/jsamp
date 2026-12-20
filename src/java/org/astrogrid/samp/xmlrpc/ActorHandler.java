@@ -161,6 +161,83 @@ public abstract class ActorHandler implements SampXmlRpcHandler {
             throws IllegalAccessException, InvocationTargetException;
 
     /**
+     * Checks that every element of a parameter list is a permitted SAMP type.
+     *
+     * @param  params  XML-RPC parameter list
+     * @throws  DataException  if any parameter is not a SAMP type
+     */
+    public static void checkSampParams( List params ) {
+        for ( Iterator it = params.iterator(); it.hasNext(); ) {
+            SampType.getParamType( it.next() );
+        }
+    }
+
+    /**
+     * Checks that a parameter list has the expected size.
+     *
+     * @param  fqName  fully-qualified XML-RPC method name
+     * @param  params  XML-RPC parameter list
+     * @param  expected  expected parameter count
+     * @throws  IllegalArgumentException  if size does not match
+     */
+    public static void checkArgCount( String fqName, List params,
+                                      int expected ) {
+        if ( params.size() != expected ) {
+            throw badArgs( fqName, params );
+        }
+    }
+
+    /**
+     * Returns a parameter as a String or throws an IllegalArgumentException.
+     *
+     * @param  fqName  fully-qualified XML-RPC method name
+     * @param  params  XML-RPC parameter list
+     * @param  index  parameter index
+     * @return  string parameter
+     */
+    public static String checkString( String fqName, List params, int index ) {
+        Object param = params.get( index );
+        if ( param instanceof String ) {
+            return (String) param;
+        }
+        throw badArgs( fqName, params );
+    }
+
+    /**
+     * Returns a parameter as a Map or throws an IllegalArgumentException.
+     *
+     * @param  fqName  fully-qualified XML-RPC method name
+     * @param  params  XML-RPC parameter list
+     * @param  index  parameter index
+     * @return  map parameter
+     */
+    public static Map checkMap( String fqName, List params, int index ) {
+        Object param = params.get( index );
+        if ( param instanceof Map ) {
+            return (Map) param;
+        }
+        throw badArgs( fqName, params );
+    }
+
+    /**
+     * Constructs an IllegalArgumentException describing unexpected argument
+     * types for an XML-RPC call.
+     *
+     * @param  fqName  fully-qualified XML-RPC method name
+     * @param  params  XML-RPC parameter list
+     * @return  exception
+     */
+    public static IllegalArgumentException badArgs( String fqName,
+                                                    List params ) {
+        List types = new ArrayList( params.size() );
+        for ( Iterator it = params.iterator(); it.hasNext(); ) {
+            types.add( SampType.getParamType( it.next() ) );
+        }
+        return new IllegalArgumentException( "Bad arguments for " + fqName
+                                           + ": got " + types );
+    }
+
+    /**
      * Enumeration of permitted types within a SAMP data structure.
      */
     private static class SampType {

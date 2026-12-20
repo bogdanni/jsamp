@@ -1,7 +1,5 @@
 package org.astrogrid.samp.web;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Arrays;
@@ -22,6 +20,7 @@ import org.astrogrid.samp.httpd.HttpServer;
 import org.astrogrid.samp.httpd.URLMapperHandler;
 import org.astrogrid.samp.hub.KeyGenerator;
 import org.astrogrid.samp.xmlrpc.ActorHandler;
+import org.astrogrid.samp.xmlrpc.SampXmlRpcHandler;
 
 /**
  * SampXmlRpcHandler implementation which passes Web Profile-type XML-RPC calls
@@ -30,7 +29,7 @@ import org.astrogrid.samp.xmlrpc.ActorHandler;
  * @author   Mark Taylor
  * @since    2 Feb 2011
  */
-public class WebHubXmlRpcHandler extends ActorHandler {
+public class WebHubXmlRpcHandler implements SampXmlRpcHandler {
 
     private final WebHubActorImpl impl_;
     private static final Logger logger_ =
@@ -50,16 +49,22 @@ public class WebHubXmlRpcHandler extends ActorHandler {
     public WebHubXmlRpcHandler( ClientProfile profile, ClientAuthorizer auth,
                                 KeyGenerator keyGen, URL baseUrl,
                                 UrlTracker urlTracker ) {
-        super( WebClientProfile.WEBSAMP_HUB_PREFIX, WebHubActor.class,
-               new WebHubActorImpl( profile, auth, keyGen, baseUrl,
-                                    urlTracker ) );
-        impl_ = (WebHubActorImpl) getActor();
+        impl_ = new WebHubActorImpl( profile, auth, keyGen, baseUrl,
+                                     urlTracker );
+    }
+
+    public boolean canHandleCall( String fqName ) {
+        return fqName.startsWith( WebClientProfile.WEBSAMP_HUB_PREFIX );
     }
 
     public Object handleCall( String fqName, List params, Object reqObj )
             throws Exception {
-        String regMethod = WebClientProfile.WEBSAMP_HUB_PREFIX + "register";
-        if ( regMethod.equals( fqName ) &&
+        if ( ! canHandleCall( fqName ) ) {
+            throw new IllegalArgumentException( "No I can't" );
+        }
+        String name = fqName.substring( WebClientProfile.WEBSAMP_HUB_PREFIX
+                                                        .length() );
+        if ( "register".equals( name ) &&
              reqObj instanceof HttpServer.Request ) {
             HttpServer.Request req = (HttpServer.Request) reqObj;
             final Map securityMap;
@@ -74,16 +79,136 @@ public class WebHubXmlRpcHandler extends ActorHandler {
                             + "(arg is string appName not map security-info)" );
             }
             else {
-                throw new IllegalArgumentException( "Bad args for " + regMethod
+                throw new IllegalArgumentException( "Bad args for " + fqName
                                                   + "(map)" );
             }
             Map result = impl_.register( req, securityMap );
             assert result != null;
             return result;
         }
-        else {
-            return super.handleCall( fqName, params, reqObj );
+        ActorHandler.checkSampParams( params );
+        Object result = null;
+        switch ( name ) {
+            case "ping":
+                if ( params.isEmpty() ) {
+                    impl_.ping();
+                }
+                else if ( params.size() == 1 ) {
+                    impl_.ping( ActorHandler.checkString( fqName, params, 0 ) );
+                }
+                else {
+                    throw ActorHandler.badArgs( fqName, params );
+                }
+                break;
+            case "unregister":
+                ActorHandler.checkArgCount( fqName, params, 1 );
+                impl_.unregister(
+                    ActorHandler.checkString( fqName, params, 0 ) );
+                break;
+            case "declareMetadata":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                impl_.declareMetadata(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkMap( fqName, params, 1 ) );
+                break;
+            case "getMetadata":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = impl_.getMetadata(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "declareSubscriptions":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                impl_.declareSubscriptions(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkMap( fqName, params, 1 ) );
+                break;
+            case "getSubscriptions":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = impl_.getSubscriptions(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "getRegisteredClients":
+                ActorHandler.checkArgCount( fqName, params, 1 );
+                result = impl_.getRegisteredClients(
+                    ActorHandler.checkString( fqName, params, 0 ) );
+                break;
+            case "getSubscribedClients":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = impl_.getSubscribedClients(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "notify":
+                ActorHandler.checkArgCount( fqName, params, 3 );
+                impl_.notify(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ) );
+                break;
+            case "notifyAll":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = impl_.notifyAll(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkMap( fqName, params, 1 ) );
+                break;
+            case "call":
+                ActorHandler.checkArgCount( fqName, params, 4 );
+                result = impl_.call(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkString( fqName, params, 2 ),
+                    ActorHandler.checkMap( fqName, params, 3 ) );
+                break;
+            case "callAll":
+                ActorHandler.checkArgCount( fqName, params, 3 );
+                result = impl_.callAll(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ) );
+                break;
+            case "callAndWait":
+                ActorHandler.checkArgCount( fqName, params, 4 );
+                result = impl_.callAndWait(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ),
+                    ActorHandler.checkString( fqName, params, 3 ) );
+                break;
+            case "reply":
+                ActorHandler.checkArgCount( fqName, params, 3 );
+                impl_.reply(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ) );
+                break;
+            case "allowReverseCallbacks":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                impl_.allowReverseCallbacks(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            case "pullCallbacks":
+                ActorHandler.checkArgCount( fqName, params, 2 );
+                result = impl_.pullCallbacks(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ) );
+                break;
+            default:
+                throw new UnsupportedOperationException( "Unknown method "
+                                                       + fqName );
         }
+        return result == null ? "" : result;
+    }
+
+    /**
+     * Returns the implementation object for this handler.
+     *
+     * @return   implementation object
+     */
+    public Object getActor() {
+        return impl_;
     }
 
     /**
@@ -94,11 +219,6 @@ public class WebHubXmlRpcHandler extends ActorHandler {
      */
     public HttpServer.Handler getUrlTranslationHandler() {
         return impl_.getUrlTranslationHandler();
-    }
-
-    protected Object invokeMethod( Method method, Object obj, Object[] args )
-            throws IllegalAccessException, InvocationTargetException {
-        return method.invoke( obj, args );
     }
 
     /**

@@ -1,8 +1,7 @@
 package org.astrogrid.samp.xmlrpc;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -20,18 +19,18 @@ import org.astrogrid.samp.client.HubConnection;
  * @author   Mark Taylor
  * @since    16 Jul 2008
  */
-class ClientXmlRpcHandler extends ActorHandler {
+class ClientXmlRpcHandler implements SampXmlRpcHandler {
 
+    private static final String PREFIX = "samp.client.";
     private final ClientActorImpl clientActor_;
-    private static final Logger logger_ = 
+    private static final Logger logger_ =
         Logger.getLogger( ClientXmlRpcHandler.class.getName() );
 
     /**
      * Constructor.
      */
     public ClientXmlRpcHandler() {
-        super( "samp.client.", ClientActor.class, new ClientActorImpl() );
-        clientActor_ = (ClientActorImpl) getActor();
+        clientActor_ = new ClientActorImpl();
     }
 
     /**
@@ -65,9 +64,46 @@ class ClientXmlRpcHandler extends ActorHandler {
         return clientActor_.entryMap_.size();
     }
 
-    protected Object invokeMethod( Method method, Object obj, Object[] args )
-            throws IllegalAccessException, InvocationTargetException {
-        return method.invoke( obj, args );
+    public boolean canHandleCall( String fqName ) {
+        return fqName.startsWith( PREFIX );
+    }
+
+    public Object handleCall( String fqName, List params, Object reqInfo )
+            throws Exception {
+        if ( ! canHandleCall( fqName ) ) {
+            throw new IllegalArgumentException( "No I can't" );
+        }
+        ActorHandler.checkSampParams( params );
+        String name = fqName.substring( PREFIX.length() );
+        switch ( name ) {
+            case "receiveNotification":
+                ActorHandler.checkArgCount( fqName, params, 3 );
+                clientActor_.receiveNotification(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkMap( fqName, params, 2 ) );
+                break;
+            case "receiveCall":
+                ActorHandler.checkArgCount( fqName, params, 4 );
+                clientActor_.receiveCall(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkString( fqName, params, 2 ),
+                    ActorHandler.checkMap( fqName, params, 3 ) );
+                break;
+            case "receiveResponse":
+                ActorHandler.checkArgCount( fqName, params, 4 );
+                clientActor_.receiveResponse(
+                    ActorHandler.checkString( fqName, params, 0 ),
+                    ActorHandler.checkString( fqName, params, 1 ),
+                    ActorHandler.checkString( fqName, params, 2 ),
+                    ActorHandler.checkMap( fqName, params, 3 ) );
+                break;
+            default:
+                throw new UnsupportedOperationException( "Unknown method "
+                                                       + fqName );
+        }
+        return "";
     }
 
     /**
