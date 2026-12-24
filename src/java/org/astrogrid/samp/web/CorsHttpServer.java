@@ -61,9 +61,10 @@ public class CorsHttpServer extends HttpServer {
     private static final Pattern ORIGIN_REGEX =
         Pattern.compile( "[A-Za-z][A-Za-z0-9+.-]*://.+" );
 
-    private static final InetAddress localHostAddress_ = getLocalHostAddress();
+    // Must precede the fields whose initialization may log.
     private static final Logger logger_ =
         Logger.getLogger( CorsHttpServer.class.getName() );
+    private static final InetAddress localHostAddress_ = getLocalHostAddress();
 
     /**
      * System property ({@value}) which can be used to supply host addresses
